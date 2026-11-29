@@ -220,12 +220,21 @@ function encodePng({ width, height, colourType, pixels, bytesPerPixel, palette, 
   ihdr[11] = 0;           // filter method
   ihdr[12] = 0;           // not interlaced
 
-  const plans = ["adaptive", 4, 1, 2, 3];
+  const plans = ["adaptive", 4, 1, 2, 3, 0];
+  // Two deflate settings per plan: the default strategy and the
+  // filtered strategy (1), which often wins on filtered screenshot
+  // rows. Fixed order, smallest wins, so output stays deterministic.
+  const settings = [
+    { level: 9, strategy: 0 },
+    { level: 9, strategy: 1 },
+  ];
   let best = null;
   for (const plan of plans) {
     const filtered = buildFiltered(pixels, width, height, bytesPerPixel, plan);
-    const compressed = deflateSync(filtered, { level: 9 });
-    if (!best || compressed.length < best.length) best = compressed;
+    for (const opts of settings) {
+      const compressed = deflateSync(filtered, opts);
+      if (!best || compressed.length < best.length) best = compressed;
+    }
   }
 
   const parts = [Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), chunk("IHDR", ihdr)];
